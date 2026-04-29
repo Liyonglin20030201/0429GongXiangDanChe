@@ -185,6 +185,146 @@ CREATE TABLE IF NOT EXISTS maintenance_records (
     FOREIGN KEY (handler_id) REFERENCES admins(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='车辆维护记录表';
 
+-- 9. 消息通知表
+CREATE TABLE IF NOT EXISTS notifications (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    user_id BIGINT NOT NULL COMMENT '用户ID',
+    user_name VARCHAR(50) NOT NULL COMMENT '用户名称',
+    notification_type TINYINT NOT NULL COMMENT '通知类型：1-借车成功，2-还车成功，3-余额不足，4-异常处理，5-站点饱和',
+    title VARCHAR(100) NOT NULL COMMENT '通知标题',
+    content TEXT NOT NULL COMMENT '通知内容',
+    related_id BIGINT DEFAULT NULL COMMENT '关联ID（订单ID、异常记录ID等）',
+    is_read TINYINT NOT NULL DEFAULT 0 COMMENT '是否已读：0-未读，1-已读',
+    read_time DATETIME DEFAULT NULL COMMENT '阅读时间',
+    created_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    deleted TINYINT DEFAULT 0 COMMENT '删除标志',
+    INDEX idx_user_id (user_id),
+    INDEX idx_notification_type (notification_type),
+    INDEX idx_is_read (is_read),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='消息通知表';
+
+-- 10. 积分表
+CREATE TABLE IF NOT EXISTS user_points (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    user_id BIGINT NOT NULL COMMENT '用户ID',
+    user_name VARCHAR(50) NOT NULL COMMENT '用户名称',
+    total_points INT NOT NULL DEFAULT 0 COMMENT '总积分',
+    available_points INT NOT NULL DEFAULT 0 COMMENT '可用积分',
+    created_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    deleted TINYINT DEFAULT 0 COMMENT '删除标志',
+    UNIQUE KEY uk_user_id (user_id),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户积分表';
+
+-- 11. 积分流水表
+CREATE TABLE IF NOT EXISTS point_records (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    user_id BIGINT NOT NULL COMMENT '用户ID',
+    user_name VARCHAR(50) NOT NULL COMMENT '用户名称',
+    change_type TINYINT NOT NULL COMMENT '变更类型：1-骑行获得，2-兑换消耗，3-活动奖励',
+    points INT NOT NULL COMMENT '积分变更数量',
+    balance INT NOT NULL COMMENT '变更后余额',
+    related_id BIGINT DEFAULT NULL COMMENT '关联ID（订单ID、优惠券ID等）',
+    description VARCHAR(200) DEFAULT NULL COMMENT '描述',
+    created_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    deleted TINYINT DEFAULT 0 COMMENT '删除标志',
+    INDEX idx_user_id (user_id),
+    INDEX idx_change_type (change_type),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='积分流水表';
+
+-- 12. 优惠券表
+CREATE TABLE IF NOT EXISTS coupons (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    coupon_code VARCHAR(50) NOT NULL COMMENT '优惠券编码',
+    coupon_name VARCHAR(100) NOT NULL COMMENT '优惠券名称',
+    coupon_type TINYINT NOT NULL COMMENT '优惠券类型：1-固定金额，2-折扣',
+    value DECIMAL(10,2) NOT NULL COMMENT '优惠券价值',
+    min_amount DECIMAL(10,2) DEFAULT NULL COMMENT '最低消费金额',
+    valid_from DATETIME NOT NULL COMMENT '有效期开始',
+    valid_to DATETIME NOT NULL COMMENT '有效期结束',
+    stock INT NOT NULL DEFAULT 1000 COMMENT '库存',
+    status TINYINT NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-禁用',
+    created_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    deleted TINYINT DEFAULT 0 COMMENT '删除标志',
+    UNIQUE KEY uk_coupon_code (coupon_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='优惠券表';
+
+-- 13. 用户优惠券表
+CREATE TABLE IF NOT EXISTS user_coupons (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    user_id BIGINT NOT NULL COMMENT '用户ID',
+    user_name VARCHAR(50) NOT NULL COMMENT '用户名称',
+    coupon_id BIGINT NOT NULL COMMENT '优惠券ID',
+    coupon_code VARCHAR(50) NOT NULL COMMENT '优惠券编码',
+    coupon_name VARCHAR(100) NOT NULL COMMENT '优惠券名称',
+    coupon_type TINYINT NOT NULL COMMENT '优惠券类型',
+    value DECIMAL(10,2) NOT NULL COMMENT '优惠券价值',
+    min_amount DECIMAL(10,2) DEFAULT NULL COMMENT '最低消费金额',
+    valid_from DATETIME NOT NULL COMMENT '有效期开始',
+    valid_to DATETIME NOT NULL COMMENT '有效期结束',
+    status TINYINT NOT NULL DEFAULT 1 COMMENT '状态：1-未使用，2-已使用，3-已过期',
+    used_order_no VARCHAR(50) DEFAULT NULL COMMENT '使用的订单编号',
+    created_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    deleted TINYINT DEFAULT 0 COMMENT '删除标志',
+    INDEX idx_user_id (user_id),
+    INDEX idx_coupon_id (coupon_id),
+    INDEX idx_status (status),
+    FOREIGN KEY (user_id) REFERENCES users(id),
+    FOREIGN KEY (coupon_id) REFERENCES coupons(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='用户优惠券表';
+
+-- 14. 运维调度表
+CREATE TABLE IF NOT EXISTS dispatch_tasks (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    task_code VARCHAR(50) NOT NULL COMMENT '任务编号',
+    task_type TINYINT NOT NULL COMMENT '任务类型：1-车辆调度，2-站点维护',
+    source_station_id BIGINT DEFAULT NULL COMMENT '源站点ID',
+    source_station_name VARCHAR(100) DEFAULT NULL COMMENT '源站点名称',
+    target_station_id BIGINT DEFAULT NULL COMMENT '目标站点ID',
+    target_station_name VARCHAR(100) DEFAULT NULL COMMENT '目标站点名称',
+    bike_count INT NOT NULL DEFAULT 0 COMMENT '车辆数量',
+    priority TINYINT NOT NULL DEFAULT 2 COMMENT '优先级：1-紧急，2-普通，3-低',
+    status TINYINT NOT NULL DEFAULT 0 COMMENT '状态：0-待处理，1-处理中，2-已完成，3-已取消',
+    assigned_person VARCHAR(50) DEFAULT NULL COMMENT '指派人员',
+    start_time DATETIME DEFAULT NULL COMMENT '开始时间',
+    end_time DATETIME DEFAULT NULL COMMENT '结束时间',
+    description VARCHAR(500) DEFAULT NULL COMMENT '任务描述',
+    created_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    deleted TINYINT DEFAULT 0 COMMENT '删除标志',
+    UNIQUE KEY uk_task_code (task_code),
+    INDEX idx_status (status),
+    INDEX idx_priority (priority),
+    FOREIGN KEY (source_station_id) REFERENCES stations(id),
+    FOREIGN KEY (target_station_id) REFERENCES stations(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='运维调度表';
+
+-- 15. 调度执行记录表
+CREATE TABLE IF NOT EXISTS dispatch_records (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    task_id BIGINT NOT NULL COMMENT '任务ID',
+    task_code VARCHAR(50) NOT NULL COMMENT '任务编号',
+    operator VARCHAR(50) NOT NULL COMMENT '操作人',
+    action VARCHAR(50) NOT NULL COMMENT '操作类型：开始执行，完成任务，取消任务',
+    bike_count INT DEFAULT NULL COMMENT '实际搬运数量',
+    before_source_bikes INT DEFAULT NULL COMMENT '源站点搬运前车辆数',
+    after_source_bikes INT DEFAULT NULL COMMENT '源站点搬运后车辆数',
+    before_target_bikes INT DEFAULT NULL COMMENT '目标站点搬运前车辆数',
+    after_target_bikes INT DEFAULT NULL COMMENT '目标站点搬运后车辆数',
+    remarks VARCHAR(500) DEFAULT NULL COMMENT '备注',
+    created_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    deleted TINYINT DEFAULT 0 COMMENT '删除标志',
+    INDEX idx_task_id (task_id),
+    INDEX idx_operator (operator),
+    FOREIGN KEY (task_id) REFERENCES dispatch_tasks(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='调度执行记录表';
+
 -- ==================== 初始化数据 ====================
 
 -- 初始化管理员账号（密码：admin123，使用BCrypt加密）
