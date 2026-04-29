@@ -301,6 +301,15 @@
                     </div>
                   </div>
                 </div>
+                
+                <el-card shadow="hover" style="margin-top: 20px;">
+                  <template #header>
+                    <div class="card-header">
+                      <span>近7天完成率趋势</span>
+                    </div>
+                  </template>
+                  <div ref="trendChart" class="trend-chart"></div>
+                </el-card>
               </div>
             </el-tab-pane>
           </el-tabs>
@@ -425,8 +434,12 @@ const dailyStats = reactive({
   totalTasks: 0,
   completedTasks: 0,
   completionRate: 0,
-  totalBikesDispatched: 0
+  totalBikesDispatched: 0,
+  weeklyTrend: []
 })
+
+const trendChart = ref(null)
+let trendChartInstance = null
 
 const form = reactive({
   taskType: 1,
@@ -509,9 +522,116 @@ const loadDailyStats = async () => {
     const response = await getDailyStats()
     if (response.data.code === 200) {
       Object.assign(dailyStats, response.data.data)
+      nextTick(() => {
+        updateTrendChart()
+      })
     }
   } catch (error) {
     console.error('加载统计数据失败:', error)
+  }
+}
+
+const initTrendChart = () => {
+  if (!trendChart.value) return
+  
+  trendChartInstance = echarts.init(trendChart.value)
+  updateTrendChart()
+}
+
+const updateTrendChart = () => {
+  if (!trendChartInstance) return
+  
+  const trendData = dailyStats.weeklyTrend || []
+  const dates = trendData.map(item => item.date)
+  const completionRates = trendData.map(item => item.completionRate)
+  const totalTasks = trendData.map(item => item.totalTasks)
+  
+  const option = {
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: {
+        type: 'cross',
+        crossStyle: {
+          color: '#999'
+        }
+      }
+    },
+    legend: {
+      data: ['完成率', '任务数']
+    },
+    xAxis: [
+      {
+        type: 'category',
+        data: dates,
+        axisPointer: {
+          type: 'shadow'
+        }
+      }
+    ],
+    yAxis: [
+      {
+        type: 'value',
+        name: '完成率(%)',
+        min: 0,
+        max: 100,
+        interval: 20,
+        axisLabel: {
+          formatter: '{value}%'
+        }
+      },
+      {
+        type: 'value',
+        name: '任务数',
+        min: 0,
+        axisLabel: {
+          formatter: '{value}'
+        }
+      }
+    ],
+    series: [
+      {
+        name: '完成率',
+        type: 'line',
+        data: completionRates,
+        itemStyle: {
+          color: '#67c23a'
+        },
+        lineStyle: {
+          width: 3
+        },
+        symbol: 'circle',
+        symbolSize: 8,
+        markLine: {
+          silent: true,
+          lineStyle: {
+            color: '#999'
+          },
+          data: [
+            {
+              type: 'average',
+              name: '平均值'
+            }
+          ]
+        }
+      },
+      {
+        name: '任务数',
+        type: 'bar',
+        yAxisIndex: 1,
+        data: totalTasks,
+        itemStyle: {
+          color: '#409eff'
+        }
+      }
+    ]
+  }
+  
+  trendChartInstance.setOption(option)
+}
+
+const handleResize = () => {
+  if (trendChartInstance) {
+    trendChartInstance.resize()
   }
 }
 
@@ -703,6 +823,9 @@ const handleTabChange = (tab) => {
     loadSuggestions()
   } else if (tab === 'stats') {
     loadDailyStats()
+    nextTick(() => {
+      initTrendChart()
+    })
   }
 }
 
@@ -791,6 +914,22 @@ const getStatusName = (status) => {
 onMounted(() => {
   loadStationStatus()
   loadDailyStats()
+  
+  if (activeTab.value === 'stats') {
+    nextTick(() => {
+      initTrendChart()
+    })
+  }
+  
+  window.addEventListener('resize', handleResize)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('resize', handleResize)
+  if (trendChartInstance) {
+    trendChartInstance.dispose()
+    trendChartInstance = null
+  }
 })
 </script>
 
@@ -881,5 +1020,10 @@ onMounted(() => {
   margin-bottom: 5px;
   font-size: 14px;
   font-weight: 500;
+}
+
+.trend-chart {
+  width: 100%;
+  height: 400px;
 }
 </style>

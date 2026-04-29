@@ -24,6 +24,9 @@ public class RentalServiceImpl implements RentalService {
     private final StationMapper stationMapper;
     private final PricingRuleMapper pricingRuleMapper;
     private final AbnormalRecordMapper abnormalRecordMapper;
+    private final PointRuleMapper pointRuleMapper;
+    private final UserPointsMapper userPointsMapper;
+    private final PointRecordsMapper pointRecordsMapper;
     private final PricingCalculator pricingCalculator;
 
     @Override
@@ -98,7 +101,7 @@ public class RentalServiceImpl implements RentalService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    public Order returnBike(Long orderId, Long stationId) {
+    public Order returnBike(Long orderId, Long stationId, Integer pointsToDeduct) {
         Order order = orderMapper.selectById(orderId);
         if (order == null) {
             throw new RuntimeException("订单不存在");
@@ -138,18 +141,82 @@ public class RentalServiceImpl implements RentalService {
                 .last("LIMIT 1"));
 
         BigDecimal totalAmount = pricingCalculator.calculatePrice(rule, order.getStartTime(), endTime);
+        BigDecimal actualAmount = totalAmount;
+        BigDecimal discountAmount = BigDecimal.ZERO;
+
+        // 获取积分规则
+        com.example.bike.entity.PointRule pointRule = pointRuleMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.example.bike.entity.PointRule>()
+                .eq(com.example.bike.entity.PointRule::getStatus, 1)
+                .eq(com.example.bike.entity.PointRule::getDeleted, 0)
+                .orderByDesc(com.example.bike.entity.PointRule::getId)
+                .last("LIMIT 1"));
+
+        if (pointRule == null) {
+            pointRule = new com.example.bike.entity.PointRule();
+            pointRule.setRidePoints(5);
+            pointRule.setCouponExchangePoints(100);
+            pointRule.setPointsToAmount(BigDecimal.valueOf(0.1));
+            pointRule.setMaxDeductionPercent(30);
+        }
+
+        // 积分抵扣逻辑
+        if (pointsToDeduct != null && pointsToDeduct > 0) {
+            // 获取用户积分
+            com.example.bike.entity.UserPoints userPoints = userPointsMapper.selectByUserId(order.getUserId());
+            if (userPoints == null) {
+                userPoints = new com.example.bike.entity.UserPoints();
+                userPoints.setUserId(order.getUserId());
+                userPoints.setUserName(user.getRealName());
+                userPoints.setTotalPoints(0);
+                userPoints.setAvailablePoints(0);
+                userPoints.setDeleted(0);
+                userPointsMapper.insert(userPoints);
+            }
+
+            if (userPoints.getAvailablePoints() >= pointsToDeduct) {
+                // 计算积分可抵扣金额
+                BigDecimal pointsValue = pointRule.getPointsToAmount().multiply(new BigDecimal(pointsToDeduct));
+                // 计算最大可抵扣金额
+                BigDecimal maxDeduction = totalAmount.multiply(new BigDecimal(pointRule.getMaxDeductionPercent())).divide(new BigDecimal(100));
+                // 取最小值
+                BigDecimal actualDeduction = pointsValue.min(maxDeduction);
+                
+                discountAmount = actualDeduction;
+                actualAmount = totalAmount.subtract(actualDeduction);
+                if (actualAmount.compareTo(BigDecimal.ZERO) < 0) {
+                    actualAmount = BigDecimal.ZERO;
+                }
+
+                // 扣减积分
+                int newAvailablePoints = userPoints.getAvailablePoints() - pointsToDeduct;
+                userPointsMapper.updatePoints(order.getUserId(), userPoints.getTotalPoints(), newAvailablePoints);
+
+                // 记录积分流水
+                com.example.bike.entity.PointRecords pointRecord = new com.example.bike.entity.PointRecords();
+                pointRecord.setUserId(order.getUserId());
+                pointRecord.setUserName(user.getRealName());
+                pointRecord.setChangeType(2);
+                pointRecord.setPoints(-pointsToDeduct);
+                pointRecord.setBalance(newAvailablePoints);
+                pointRecord.setRelatedId(orderId);
+                pointRecord.setDescription("骑行订单积分抵扣");
+                pointRecord.setDeleted(0);
+                pointRecordsMapper.insert(pointRecord);
+            }
+        }
 
         order.setEndStationId(stationId);
         order.setEndTime(endTime);
         order.setDurationMinutes((int) minutes);
         order.setTotalAmount(totalAmount);
-        order.setActualAmount(totalAmount);
+        order.setDiscountAmount(discountAmount);
+        order.setActualAmount(actualAmount);
         order.setStatus(1);
         orderMapper.updateById(order);
 
-        if (totalAmount.compareTo(BigDecimal.ZERO) > 0) {
-            if (user.getBalance().compareTo(totalAmount) >= 0) {
-                user.setBalance(user.getBalance().subtract(totalAmount));
+        if (actualAmount.compareTo(BigDecimal.ZERO) > 0) {
+            if (user.getBalance().compareTo(actualAmount) >= 0) {
+                user.setBalance(user.getBalance().subtract(actualAmount));
                 order.setPayStatus(1);
                 order.setPayTime(LocalDateTime.now());
                 userMapper.updateById(user);
@@ -160,6 +227,35 @@ public class RentalServiceImpl implements RentalService {
             order.setPayTime(LocalDateTime.now());
             orderMapper.updateById(order);
         }
+
+        // 骑行完成后增加积分
+        com.example.bike.entity.UserPoints userPoints = userPointsMapper.selectByUserId(order.getUserId());
+        if (userPoints == null) {
+            userPoints = new com.example.bike.entity.UserPoints();
+            userPoints.setUserId(order.getUserId());
+            userPoints.setUserName(user.getRealName());
+            userPoints.setTotalPoints(0);
+            userPoints.setAvailablePoints(0);
+            userPoints.setDeleted(0);
+            userPointsMapper.insert(userPoints);
+        }
+
+        int ridePoints = pointRule.getRidePoints();
+        int newTotalPoints = userPoints.getTotalPoints() + ridePoints;
+        int newAvailablePoints = userPoints.getAvailablePoints() + ridePoints;
+        userPointsMapper.updatePoints(order.getUserId(), newTotalPoints, newAvailablePoints);
+
+        // 记录积分流水
+        com.example.bike.entity.PointRecords pointRecord = new com.example.bike.entity.PointRecords();
+        pointRecord.setUserId(order.getUserId());
+        pointRecord.setUserName(user.getRealName());
+        pointRecord.setChangeType(1);
+        pointRecord.setPoints(ridePoints);
+        pointRecord.setBalance(newAvailablePoints);
+        pointRecord.setRelatedId(orderId);
+        pointRecord.setDescription("骑行获得积分");
+        pointRecord.setDeleted(0);
+        pointRecordsMapper.insert(pointRecord);
 
         bikeMapper.update(null, new LambdaUpdateWrapper<Bike>()
                 .eq(Bike::getId, bike.getId())

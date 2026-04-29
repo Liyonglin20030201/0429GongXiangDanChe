@@ -325,6 +325,21 @@ CREATE TABLE IF NOT EXISTS dispatch_records (
     FOREIGN KEY (task_id) REFERENCES dispatch_tasks(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='调度执行记录表';
 
+-- 16. 积分规则配置表
+CREATE TABLE IF NOT EXISTS point_rules (
+    id BIGINT PRIMARY KEY AUTO_INCREMENT COMMENT '主键ID',
+    rule_name VARCHAR(100) NOT NULL COMMENT '规则名称',
+    ride_points INT NOT NULL DEFAULT 5 COMMENT '每笔骑行获得积分',
+    coupon_exchange_points INT NOT NULL DEFAULT 100 COMMENT '兑换优惠券所需积分',
+    points_to_amount DECIMAL(10,2) NOT NULL DEFAULT 0.1 COMMENT '积分抵扣比例（1积分=多少元）',
+    max_deduction_percent INT NOT NULL DEFAULT 30 COMMENT '单次最大抵扣百分比',
+    status TINYINT NOT NULL DEFAULT 1 COMMENT '状态：1-启用，0-禁用',
+    created_time DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    updated_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    deleted TINYINT DEFAULT 0 COMMENT '删除标志',
+    INDEX idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='积分规则配置表';
+
 -- ==================== 初始化数据 ====================
 
 -- 初始化管理员账号（密码：admin123，使用BCrypt加密）
@@ -363,3 +378,7 @@ INSERT INTO bikes (bike_code, bike_type, brand, model, status, current_station_i
 ('B008', '普通单车', '永久', '经典款', 0, 4, 62, 168.90, '2025-01-15'),
 ('B009', '普通单车', '凤凰', '标准款', 0, 4, 44, 123.50, '2025-01-20'),
 ('B010', '普通单车', '永久', '经典款', 0, 5, 19, 52.60, '2025-01-15');
+
+-- 初始化积分规则
+INSERT INTO point_rules (rule_name, ride_points, coupon_exchange_points, points_to_amount, max_deduction_percent, status) VALUES
+('默认积分规则', 5, 100, 0.1, 30, 1);

@@ -57,10 +57,10 @@ public class SecurityConfig {
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/api/auth/**").permitAll()
-                .requestMatchers("/api/admin/auth/**").permitAll()
-                .requestMatchers("/api/public/**").permitAll()
-                .requestMatchers("/error").permitAll()
+                .antMatchers("/api/auth/**").permitAll()
+                .antMatchers("/api/admin/auth/**").permitAll()
+                .antMatchers("/api/public/**").permitAll()
+                .antMatchers("/error").permitAll()
                 .anyRequest().authenticated()
             );
         

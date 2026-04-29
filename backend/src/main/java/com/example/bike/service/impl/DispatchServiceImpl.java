@@ -3,6 +3,7 @@ package com.example.bike.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.bike.common.Result;
 import com.example.bike.entity.DispatchRecord;
 import com.example.bike.entity.DispatchTask;
@@ -23,7 +24,7 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-public class DispatchServiceImpl implements DispatchService {
+public class DispatchServiceImpl extends ServiceImpl<DispatchTaskMapper, DispatchTask> implements DispatchService {
 
     private final DispatchTaskMapper dispatchTaskMapper;
     private final DispatchRecordMapper dispatchRecordMapper;
@@ -292,6 +293,9 @@ public class DispatchServiceImpl implements DispatchService {
 
     @Override
     public Result<Map<String, Object>> getDailyStats() {
+        Map<String, Object> data = new HashMap<>();
+        
+        // 今日统计
         LocalDate today = LocalDate.now();
         LocalDateTime startOfDay = LocalDateTime.of(today, LocalTime.MIN);
         LocalDateTime endOfDay = LocalDateTime.of(today, LocalTime.MAX);
@@ -313,11 +317,40 @@ public class DispatchServiceImpl implements DispatchService {
                 .mapToInt(DispatchTask::getBikeCount)
                 .sum();
         
-        Map<String, Object> data = new HashMap<>();
         data.put("totalTasks", totalTasks);
         data.put("completedTasks", completedCount);
         data.put("completionRate", completionRate);
         data.put("totalBikesDispatched", totalBikesDispatched);
+        
+        // 近7天趋势数据
+        List<Map<String, Object>> weeklyTrend = new ArrayList<>();
+        for (int i = 6; i >= 0; i--) {
+            LocalDate date = today.minusDays(i);
+            LocalDateTime dayStart = LocalDateTime.of(date, LocalTime.MIN);
+            LocalDateTime dayEnd = LocalDateTime.of(date, LocalTime.MAX);
+            
+            List<DispatchTask> dayAllTasks = dispatchTaskMapper.selectList(new LambdaQueryWrapper<DispatchTask>()
+                    .eq(DispatchTask::getDeleted, 0)
+                    .between(DispatchTask::getCreatedTime, dayStart, dayEnd));
+            
+            List<DispatchTask> dayCompletedTasks = dispatchTaskMapper.selectList(new LambdaQueryWrapper<DispatchTask>()
+                    .eq(DispatchTask::getStatus, 2)
+                    .eq(DispatchTask::getDeleted, 0)
+                    .between(DispatchTask::getEndTime, dayStart, dayEnd));
+            
+            int dayTotalTasks = dayAllTasks.size();
+            int dayCompletedCount = dayCompletedTasks.size();
+            double dayCompletionRate = dayTotalTasks > 0 ? (double) dayCompletedCount / dayTotalTasks * 100 : 0;
+            
+            Map<String, Object> dayData = new HashMap<>();
+            dayData.put("date", date.toString());
+            dayData.put("totalTasks", dayTotalTasks);
+            dayData.put("completedTasks", dayCompletedCount);
+            dayData.put("completionRate", dayCompletionRate);
+            weeklyTrend.add(dayData);
+        }
+        
+        data.put("weeklyTrend", weeklyTrend);
         
         return Result.success(data);
     }

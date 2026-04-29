@@ -6,7 +6,7 @@ public interface RentalService {
 
     Order rentBike(Long userId, String bikeCode, Long stationId);
 
-    Order returnBike(Long orderId, Long stationId);
+    Order returnBike(Long orderId, Long stationId, Integer pointsToDeduct);
 
     Order getActiveOrder(Long userId);
 

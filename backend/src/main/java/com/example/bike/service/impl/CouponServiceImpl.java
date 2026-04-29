@@ -3,13 +3,14 @@ package com.example.bike.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.bike.common.Result;
 import com.example.bike.entity.Coupon;
 import com.example.bike.entity.UserCoupon;
 import com.example.bike.mapper.CouponMapper;
 import com.example.bike.mapper.UserCouponMapper;
 import com.example.bike.service.CouponService;
-import com.example.bike.utils.UserUtil;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -20,16 +21,16 @@ import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
-public class CouponServiceImpl implements CouponService {
+public class CouponServiceImpl extends ServiceImpl<CouponMapper, Coupon> implements CouponService {
 
-    private final CouponMapper couponMapper;
     private final UserCouponMapper userCouponMapper;
 
     @Override
     public Result<Map<String, Object>> getCoupons(int page, int size) {
         Page<Coupon> couponPage = new Page<>(page, size);
-        IPage<Coupon> result = couponMapper.selectPage(couponPage, 
+        IPage<Coupon> result = baseMapper.selectPage(couponPage, 
             new LambdaQueryWrapper<Coupon>()
+                .eq(Coupon::getStatus, 1)
                 .eq(Coupon::getDeleted, 0)
                 .orderByDesc(Coupon::getCreatedTime)
         );
@@ -44,8 +45,7 @@ public class CouponServiceImpl implements CouponService {
     }
 
     @Override
-    public Result<Map<String, Object>> getUserCoupons(Integer status) {
-        Long userId = UserUtil.getUserId();
+    public Result<Map<String, Object>> getUserCoupons(Long userId, Integer status) {
         List<UserCoupon> coupons = userCouponMapper.selectByUserId(userId, status);
         
         Map<String, Object> data = new HashMap<>();
@@ -58,29 +58,28 @@ public class CouponServiceImpl implements CouponService {
     public Result<Void> createCoupon(Coupon coupon) {
         coupon.setStatus(1);
         coupon.setDeleted(0);
-        couponMapper.insert(coupon);
+        baseMapper.insert(coupon);
         return Result.success();
     }
 
     @Override
     public Result<Void> updateCoupon(Coupon coupon) {
-        couponMapper.updateById(coupon);
+        baseMapper.updateById(coupon);
         return Result.success();
     }
 
     @Override
     public Result<Void> deleteCoupon(Long id) {
-        Coupon coupon = couponMapper.selectById(id);
+        Coupon coupon = baseMapper.selectById(id);
         if (coupon != null) {
             coupon.setDeleted(1);
-            couponMapper.updateById(coupon);
+            baseMapper.updateById(coupon);
         }
         return Result.success();
     }
 
     @Override
-    public Result<Void> useCoupon(Long userCouponId, String orderNo) {
-        Long userId = UserUtil.getUserId();
+    public Result<Void> useCoupon(Long userId, Long userCouponId, String orderNo) {
         UserCoupon userCoupon = userCouponMapper.selectById(userCouponId);
         
         if (userCoupon == null || !userCoupon.getUserId().equals(userId)) {

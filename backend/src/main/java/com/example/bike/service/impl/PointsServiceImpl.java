@@ -1,6 +1,7 @@
 package com.example.bike.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.bike.common.Result;
 import com.example.bike.entity.Coupon;
 import com.example.bike.entity.PointRecords;
@@ -11,7 +12,7 @@ import com.example.bike.mapper.PointRecordsMapper;
 import com.example.bike.mapper.UserCouponMapper;
 import com.example.bike.mapper.UserPointsMapper;
 import com.example.bike.service.PointsService;
-import com.example.bike.utils.UserUtil;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,16 +24,14 @@ import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
-public class PointsServiceImpl implements PointsService {
+public class PointsServiceImpl extends ServiceImpl<UserPointsMapper, UserPoints> implements PointsService {
 
-    private final UserPointsMapper userPointsMapper;
     private final PointRecordsMapper pointRecordsMapper;
     private final CouponMapper couponMapper;
     private final UserCouponMapper userCouponMapper;
 
     @Override
-    public Result<Map<String, Object>> getPointsInfo() {
-        Long userId = UserUtil.getUserId();
+    public Result<Map<String, Object>> getPointsInfo(Long userId) {
         UserPoints userPoints = getUserPoints(userId);
         
         Map<String, Object> data = new HashMap<>();
@@ -43,8 +42,7 @@ public class PointsServiceImpl implements PointsService {
     }
 
     @Override
-    public Result<Map<String, Object>> getPointRecords(int page, int size) {
-        Long userId = UserUtil.getUserId();
+    public Result<Map<String, Object>> getPointRecords(Long userId, int page, int size) {
         List<PointRecords> records = pointRecordsMapper.selectByUserId(userId, (page - 1) * size, size);
         int total = pointRecordsMapper.countByUserId(userId);
         
@@ -59,18 +57,17 @@ public class PointsServiceImpl implements PointsService {
 
     @Override
     @Transactional
-    public Result<Void> addPoints(Integer points, String description, Long relatedId) {
-        Long userId = UserUtil.getUserId();
+    public Result<Void> addPoints(Long userId, Integer points, String description, Long relatedId) {
         UserPoints userPoints = getUserPoints(userId);
         
         int newTotalPoints = userPoints.getTotalPoints() + points;
         int newAvailablePoints = userPoints.getAvailablePoints() + points;
         
-        userPointsMapper.updatePoints(userId, newTotalPoints, newAvailablePoints);
+        baseMapper.updatePoints(userId, newTotalPoints, newAvailablePoints);
         
         PointRecords record = new PointRecords();
         record.setUserId(userId);
-        record.setUserName(UserUtil.getUserName());
+        record.setUserName(userPoints.getUserName());
         record.setChangeType(1);
         record.setPoints(points);
         record.setBalance(newAvailablePoints);
@@ -84,8 +81,7 @@ public class PointsServiceImpl implements PointsService {
 
     @Override
     @Transactional
-    public Result<Void> usePoints(Integer points, String description, Long relatedId) {
-        Long userId = UserUtil.getUserId();
+    public Result<Void> usePoints(Long userId, Integer points, String description, Long relatedId) {
         UserPoints userPoints = getUserPoints(userId);
         
         if (userPoints.getAvailablePoints() < points) {
@@ -95,11 +91,11 @@ public class PointsServiceImpl implements PointsService {
         int newTotalPoints = userPoints.getTotalPoints();
         int newAvailablePoints = userPoints.getAvailablePoints() - points;
         
-        userPointsMapper.updatePoints(userId, newTotalPoints, newAvailablePoints);
+        baseMapper.updatePoints(userId, newTotalPoints, newAvailablePoints);
         
         PointRecords record = new PointRecords();
         record.setUserId(userId);
-        record.setUserName(UserUtil.getUserName());
+        record.setUserName(userPoints.getUserName());
         record.setChangeType(2);
         record.setPoints(-points);
         record.setBalance(newAvailablePoints);
@@ -113,8 +109,7 @@ public class PointsServiceImpl implements PointsService {
 
     @Override
     @Transactional
-    public Result<Void> exchangeCoupon(Long couponId) {
-        Long userId = UserUtil.getUserId();
+    public Result<Void> exchangeCoupon(Long userId, Long couponId) {
         UserPoints userPoints = getUserPoints(userId);
         
         Coupon coupon = couponMapper.selectById(couponId);
@@ -140,11 +135,11 @@ public class PointsServiceImpl implements PointsService {
             return Result.error("您已拥有该优惠券");
         }
         
-        userPointsMapper.updatePoints(userId, userPoints.getTotalPoints(), userPoints.getAvailablePoints() - requiredPoints);
+        baseMapper.updatePoints(userId, userPoints.getTotalPoints(), userPoints.getAvailablePoints() - requiredPoints);
         
         PointRecords record = new PointRecords();
         record.setUserId(userId);
-        record.setUserName(UserUtil.getUserName());
+        record.setUserName(userPoints.getUserName());
         record.setChangeType(2);
         record.setPoints(-requiredPoints);
         record.setBalance(userPoints.getAvailablePoints() - requiredPoints);
@@ -155,7 +150,7 @@ public class PointsServiceImpl implements PointsService {
         
         UserCoupon userCoupon = new UserCoupon();
         userCoupon.setUserId(userId);
-        userCoupon.setUserName(UserUtil.getUserName());
+        userCoupon.setUserName(userPoints.getUserName());
         userCoupon.setCouponId(couponId);
         userCoupon.setCouponCode(coupon.getCouponCode());
         userCoupon.setCouponName(coupon.getCouponName());
@@ -176,15 +171,15 @@ public class PointsServiceImpl implements PointsService {
 
     @Override
     public UserPoints getUserPoints(Long userId) {
-        UserPoints userPoints = userPointsMapper.selectByUserId(userId);
+        UserPoints userPoints = baseMapper.selectByUserId(userId);
         if (userPoints == null) {
             userPoints = new UserPoints();
             userPoints.setUserId(userId);
-            userPoints.setUserName(UserUtil.getUserName());
+            userPoints.setUserName("用户" + userId);
             userPoints.setTotalPoints(0);
             userPoints.setAvailablePoints(0);
             userPoints.setDeleted(0);
-            userPointsMapper.insert(userPoints);
+            baseMapper.insert(userPoints);
         }
         return userPoints;
     }

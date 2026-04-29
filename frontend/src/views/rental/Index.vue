@@ -57,6 +57,22 @@
                   </el-option>
                 </el-select>
               </el-form-item>
+              
+              <el-form-item label="积分抵扣">
+                <div class="points-deduction">
+                  <el-button 
+                    type="info" 
+                    @click="showPointsDialog = true"
+                    style="width: 100%"
+                  >
+                    可用积分: {{ userPoints }} (价值: ¥{{ pointsValue.toFixed(2) }})
+                  </el-button>
+                  <div v-if="returnForm.pointsToDeduct > 0" class="deduction-info">
+                    <el-tag type="success">已选择抵扣 {{ returnForm.pointsToDeduct }} 积分</el-tag>
+                    <el-button type="text" @click="returnForm.pointsToDeduct = 0">取消</el-button>
+                  </div>
+                </div>
+              </el-form-item>
             </el-form>
             
             <el-button
@@ -68,6 +84,40 @@
             >
               确认还车
             </el-button>
+            
+            <!-- 积分抵扣弹窗 -->
+            <el-dialog
+              v-model="showPointsDialog"
+              title="积分抵扣"
+              width="400px"
+            >
+              <div class="points-dialog">
+                <div class="points-info">
+                  <p>您当前可用积分: <span style="font-size: 24px; font-weight: bold; color: #67c23a;">{{ userPoints }}</span></p>
+                  <p>积分价值: <span style="font-size: 16px; color: #f56c6c;">¥{{ pointsValue.toFixed(2) }}</span></p>
+                  <p class="tips">1积分 = ¥0.1，最多可抵扣订单金额的30%</p>
+                </div>
+                
+                <el-slider
+                  v-model="returnForm.pointsToDeduct"
+                  :min="0"
+                  :max="userPoints"
+                  :step="10"
+                  show-input
+                  :format-tooltip="value => `${value} 积分`"
+                />
+                
+                <div class="deduction-preview">
+                  <p>抵扣金额: <span style="color: #67c23a;">¥{{ (returnForm.pointsToDeduct * 0.1).toFixed(2) }}</span></p>
+                </div>
+              </div>
+              <template #footer>
+                <span class="dialog-footer">
+                  <el-button @click="showPointsDialog = false">取消</el-button>
+                  <el-button type="primary" @click="showPointsDialog = false">确定</el-button>
+                </span>
+              </template>
+            </el-dialog>
           </div>
           
           <div v-else class="rent-status">
@@ -208,10 +258,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { getAvailableStations } from '@/api/stations'
 import { getActiveOrder, rentBike, returnBike, reportAbnormal } from '@/api/rental'
+import { getPointsInfo } from '@/api/points'
 
 const activeOrder = ref(null)
 const availableStations = ref([])
@@ -222,8 +273,13 @@ const rentForm = ref({
 })
 
 const returnForm = ref({
-  stationId: null
+  stationId: null,
+  pointsToDeduct: 0
 })
+
+const userPoints = ref(0)
+const pointsValue = ref(0)
+const showPointsDialog = ref(false)
 
 const abnormalForm = ref({
   abnormalType: null,
@@ -309,6 +365,18 @@ const loadStations = async () => {
   }
 }
 
+const loadUserPoints = async () => {
+  try {
+    const response = await getPointsInfo()
+    if (response.data.code === 200) {
+      userPoints.value = response.data.data?.availablePoints || 0
+      pointsValue.value = userPoints.value * 0.1
+    }
+  } catch (error) {
+    console.error('加载积分失败:', error)
+  }
+}
+
 const handleScan = () => {
   ElMessage.info('扫码功能演示，请手动输入车辆编码')
 }
@@ -370,17 +438,20 @@ const handleReturn = async () => {
   try {
     const response = await returnBike({
       orderId: activeOrder.value.id,
-      stationId: returnForm.value.stationId
+      stationId: returnForm.value.stationId,
+      pointsToDeduct: returnForm.value.pointsToDeduct
     })
     if (response.data.code === 200) {
       ElMessage.success('还车成功！')
       if (activeOrder.value) {
         activeOrder.value = null
         returnForm.value.stationId = null
+        returnForm.value.pointsToDeduct = 0
         if (durationTimer) {
           clearInterval(durationTimer)
         }
         await loadStations()
+        await loadUserPoints()
       }
     }
   } catch (error) {
@@ -424,6 +495,7 @@ const handleAbnormal = async () => {
 onMounted(() => {
   loadActiveOrder()
   loadStations()
+  loadUserPoints()
 })
 
 onUnmounted(() => {
@@ -440,5 +512,43 @@ onUnmounted(() => {
 
 .riding-status, .rent-status {
   padding: 10px 0;
+}
+
+.points-deduction {
+  margin-top: 5px;
+}
+
+.deduction-info {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.points-dialog {
+  padding: 20px 0;
+}
+
+.points-info {
+  margin-bottom: 20px;
+}
+
+.tips {
+  color: #909399;
+  font-size: 14px;
+  margin-top: 10px;
+}
+
+.deduction-preview {
+  margin-top: 20px;
+  padding: 15px;
+  background-color: #f5f7fa;
+  border-radius: 4px;
+}
+
+.deduction-preview p {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
 }
 </style>

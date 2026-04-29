@@ -62,6 +62,8 @@ public class RentalController {
                 Long.valueOf(returnForm.get("orderId").toString()) : null;
         Long stationId = returnForm.get("stationId") != null ? 
                 Long.valueOf(returnForm.get("stationId").toString()) : null;
+        Integer pointsToDeduct = returnForm.get("pointsToDeduct") != null ? 
+                Integer.valueOf(returnForm.get("pointsToDeduct").toString()) : null;
         
         if (orderId == null) {
             Order activeOrder = rentalService.getActiveOrder(userId);
@@ -77,7 +79,7 @@ public class RentalController {
         }
         
         try {
-            Order order = rentalService.returnBike(orderId, stationId);
+            Order order = rentalService.returnBike(orderId, stationId, pointsToDeduct);
             return Result.success("还车成功", order);
         } catch (RuntimeException e) {
             return Result.error(e.getMessage());

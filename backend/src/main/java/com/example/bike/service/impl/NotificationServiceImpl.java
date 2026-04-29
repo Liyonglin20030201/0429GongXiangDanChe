@@ -3,11 +3,12 @@ package com.example.bike.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.example.bike.common.Result;
 import com.example.bike.entity.Notification;
 import com.example.bike.mapper.NotificationMapper;
 import com.example.bike.service.NotificationService;
-import com.example.bike.utils.UserUtil;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -17,13 +18,10 @@ import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
-public class NotificationServiceImpl implements NotificationService {
-
-    private final NotificationMapper notificationMapper;
+public class NotificationServiceImpl extends ServiceImpl<NotificationMapper, Notification> implements NotificationService {
 
     @Override
-    public Result<Map<String, Object>> getNotifications(int page, int size, Integer notificationType) {
-        Long userId = UserUtil.getUserId();
+    public Result<Map<String, Object>> getNotifications(Long userId, int page, int size, Integer notificationType) {
         Page<Notification> notificationPage = new Page<>(page, size);
         
         LambdaQueryWrapper<Notification> queryWrapper = new LambdaQueryWrapper<Notification>()
@@ -34,7 +32,7 @@ public class NotificationServiceImpl implements NotificationService {
             queryWrapper.eq(Notification::getNotificationType, notificationType);
         }
         
-        IPage<Notification> result = notificationMapper.selectPage(notificationPage, queryWrapper.orderByDesc(Notification::getCreatedTime));
+        IPage<Notification> result = baseMapper.selectPage(notificationPage, queryWrapper.orderByDesc(Notification::getCreatedTime));
         
         Map<String, Object> data = new HashMap<>();
         data.put("records", result.getRecords());
@@ -46,9 +44,8 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public Result<Map<String, Object>> getUnreadCount() {
-        Long userId = UserUtil.getUserId();
-        int unreadCount = notificationMapper.countUnreadByUserId(userId);
+    public Result<Map<String, Object>> getUnreadCount(Long userId) {
+        int unreadCount = baseMapper.countUnreadByUserId(userId);
         
         Map<String, Object> data = new HashMap<>();
         data.put("unreadCount", unreadCount);
@@ -57,39 +54,34 @@ public class NotificationServiceImpl implements NotificationService {
     }
 
     @Override
-    public Result<Void> markAsRead(Long id) {
-        Long userId = UserUtil.getUserId();
-        
-        Notification notification = notificationMapper.selectById(id);
+    public Result<Void> markAsRead(Long userId, Long id) {
+        Notification notification = baseMapper.selectById(id);
         if (notification == null || !notification.getUserId().equals(userId)) {
             return Result.error("通知不存在");
         }
         
         notification.setIsRead(1);
         notification.setReadTime(LocalDateTime.now());
-        notificationMapper.updateById(notification);
+        baseMapper.updateById(notification);
         
         return Result.success();
     }
 
     @Override
-    public Result<Void> markAllAsRead() {
-        Long userId = UserUtil.getUserId();
-        notificationMapper.updateReadStatusByUserId(userId, 1);
+    public Result<Void> markAllAsRead(Long userId) {
+        baseMapper.updateReadStatusByUserId(userId, 1);
         return Result.success();
     }
 
     @Override
-    public Result<Void> deleteNotification(Long id) {
-        Long userId = UserUtil.getUserId();
-        
-        Notification notification = notificationMapper.selectById(id);
+    public Result<Void> deleteNotification(Long userId, Long id) {
+        Notification notification = baseMapper.selectById(id);
         if (notification == null || !notification.getUserId().equals(userId)) {
             return Result.error("通知不存在");
         }
         
         notification.setDeleted(1);
-        notificationMapper.updateById(notification);
+        baseMapper.updateById(notification);
         
         return Result.success();
     }
@@ -105,6 +97,6 @@ public class NotificationServiceImpl implements NotificationService {
         notification.setRelatedId(relatedId);
         notification.setIsRead(0);
         notification.setDeleted(0);
-        notificationMapper.insert(notification);
+        baseMapper.insert(notification);
     }
 }

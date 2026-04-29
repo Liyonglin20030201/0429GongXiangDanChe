@@ -10,9 +10,9 @@ import java.util.Map;
 
 public interface CouponService extends IService<Coupon> {
     Result<Map<String, Object>> getCoupons(int page, int size);
-    Result<Map<String, Object>> getUserCoupons(Integer status);
+    Result<Map<String, Object>> getUserCoupons(Long userId, Integer status);
     Result<Void> createCoupon(Coupon coupon);
     Result<Void> updateCoupon(Coupon coupon);
     Result<Void> deleteCoupon(Long id);
-    Result<Void> useCoupon(Long userCouponId, String orderNo);
+    Result<Void> useCoupon(Long userId, Long userCouponId, String orderNo);
 }
