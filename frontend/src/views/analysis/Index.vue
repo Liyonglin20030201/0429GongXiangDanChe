@@ -1,9 +1,40 @@
 <template>
   <div class="analysis-container">
-    <el-row :gutter="20">
-      <el-col :span="6" v-for="(item, index) in statsCards" :key="index">
-        <el-card class="stats-card" shadow="hover">
-          <div class="stats-content">
+    <el-card shadow="hover">
+      <template #header>
+        <div class="card-header">
+          <span>数据概览</span>
+          <div class="export-buttons">
+            <el-dropdown @command="handleExport">
+              <el-button type="primary">
+                <el-icon><Download /></el-icon>
+                导出报表
+                <el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="orders">
+                    <el-icon><Document /></el-icon>
+                    导出订单数据
+                  </el-dropdown-item>
+                  <el-dropdown-item command="stations">
+                    <el-icon><Location /></el-icon>
+                    导出站点数据
+                  </el-dropdown-item>
+                  <el-dropdown-item command="bikes">
+                    <el-icon><Bicycle /></el-icon>
+                    导出车辆数据
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </div>
+        </div>
+      </template>
+      
+      <el-row :gutter="20">
+        <el-col :span="6" v-for="(item, index) in statsCards" :key="index">
+          <div class="stats-card">
             <div class="stats-icon" :style="{ background: item.color }">
               <el-icon :size="30" :color="#fff">
                 <component :is="item.icon" />
@@ -14,9 +45,9 @@
               <div class="stats-label">{{ item.label }}</div>
             </div>
           </div>
-        </el-card>
-      </el-col>
-    </el-row>
+        </el-col>
+      </el-row>
+    </el-card>
 
     <el-row :gutter="20" style="margin-top: 20px;">
       <el-col :span="16">
@@ -52,6 +83,25 @@
             <span>车辆使用率排行</span>
           </template>
           <div ref="usageChart" class="chart-container"></div>
+        </el-card>
+      </el-col>
+    </el-row>
+
+    <el-row :gutter="20" style="margin-top: 20px;">
+      <el-col :span="12">
+        <el-card shadow="hover">
+          <template #header>
+            <span>未来7天骑行热度预测</span>
+          </template>
+          <div ref="predictionChart" class="chart-container"></div>
+        </el-card>
+      </el-col>
+      <el-col :span="12">
+        <el-card shadow="hover">
+          <template #header>
+            <span>时段热度分布</span>
+          </template>
+          <div ref="hourHeatChart" class="chart-container"></div>
         </el-card>
       </el-col>
     </el-row>
@@ -96,19 +146,71 @@
         </el-card>
       </el-col>
     </el-row>
+    
+    <el-dialog v-model="exportDialogVisible" title="导出订单数据" width="500px">
+      <el-form :model="exportForm" label-width="100px">
+        <el-form-item label="开始日期">
+          <el-date-picker
+            v-model="exportForm.startDate"
+            type="date"
+            placeholder="选择开始日期"
+            value-format="YYYY-MM-DD"
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item label="结束日期">
+          <el-date-picker
+            v-model="exportForm.endDate"
+            type="date"
+            placeholder="选择结束日期"
+            value-format="YYYY-MM-DD"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="exportDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="exportLoading" @click="confirmExportOrders">
+          确认导出
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
-import { getOverview, getRidingStats, getPeakHours, getBikeUsage, getStationStatus, getUserStats } from '@/api/analysis'
+import { ElMessage } from 'element-plus'
+import {
+  getOverview,
+  getRidingStats,
+  getPeakHours,
+  getBikeUsage,
+  getStationStatus,
+  getUserStats,
+  getHeatPrediction,
+  exportOrders,
+  exportStations,
+  exportBikes
+} from '@/api/analysis'
 
 const ridingChart = ref(null)
 const peakChart = ref(null)
 const userChart = ref(null)
 const usageChart = ref(null)
+const predictionChart = ref(null)
+const hourHeatChart = ref(null)
 const stationList = ref([])
+
+const exportDialogVisible = ref(false)
+const exportLoading = ref(false)
+const currentExportType = ref('')
+
+const exportForm = ref({
+  startDate: '',
+  endDate: ''
+})
 
 const statsCards = ref([
   { label: '总用户数', value: 0, icon: 'UserFilled', color: '#409eff' },
@@ -256,15 +358,159 @@ const initUsageChart = (data) => {
   window.addEventListener('resize', () => chart.resize())
 }
 
+const initPredictionChart = (data) => {
+  if (!predictionChart.value || !data.predictedData) return
+  
+  const chart = echarts.init(predictionChart.value)
+  const dates = data.predictedData.map(item => item.date.slice(5))
+  const predictedOrders = data.predictedData.map(item => item.predictedOrders)
+  
+  const option = {
+    tooltip: { trigger: 'axis' },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    xAxis: { type: 'category', data: dates },
+    yAxis: { type: 'value', name: '预测订单数' },
+    series: [{
+      name: '预测订单数',
+      type: 'line',
+      data: predictedOrders,
+      itemStyle: { color: '#e6a23c' },
+      areaStyle: {
+        color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+          { offset: 0, color: 'rgba(230, 162, 60, 0.6)' },
+          { offset: 1, color: 'rgba(230, 162, 60, 0.1)' }
+        ])
+      },
+      smooth: true
+    }]
+  }
+  
+  chart.setOption(option)
+  
+  window.addEventListener('resize', () => chart.resize())
+}
+
+const initHourHeatChart = (data) => {
+  if (!hourHeatChart.value || !data.hourPredictions) return
+  
+  const chart = echarts.init(hourHeatChart.value)
+  const hours = data.hourPredictions.map(item => item.hour)
+  const heatLevels = data.hourPredictions.map(item => item.heatLevel)
+  const descriptions = data.hourPredictions.map(item => item.heatDescription)
+  
+  const colors = heatLevels.map(level => {
+    switch (level) {
+      case 1: return '#67c23a'
+      case 2: return '#909399'
+      case 3: return '#e6a23c'
+      case 4: return '#f56c6c'
+      default: return '#909399'
+    }
+  })
+  
+  const option = {
+    tooltip: {
+      trigger: 'axis',
+      formatter: (params) => {
+        const idx = params[0].dataIndex
+        return `${hours[idx]}<br/>热度等级: ${heatLevels[idx]}<br/>${descriptions[idx]}`
+      }
+    },
+    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+    xAxis: { type: 'category', data: hours, axisLabel: { rotate: 45 } },
+    yAxis: { type: 'value', name: '热度等级', max: 5, min: 0 },
+    series: [{
+      type: 'bar',
+      data: heatLevels,
+      itemStyle: {
+        color: (params) => colors[params.dataIndex]
+      }
+    }]
+  }
+  
+  chart.setOption(option)
+  
+  window.addEventListener('resize', () => chart.resize())
+}
+
+const handleExport = (command) => {
+  if (command === 'orders') {
+    currentExportType.value = 'orders'
+    exportForm.value.startDate = ''
+    exportForm.value.endDate = ''
+    exportDialogVisible.value = true
+  } else if (command === 'stations') {
+    exportStationsData()
+  } else if (command === 'bikes') {
+    exportBikesData()
+  }
+}
+
+const confirmExportOrders = async () => {
+  exportLoading.value = true
+  try {
+    const response = await exportOrders(exportForm.value.startDate, exportForm.value.endDate)
+    downloadFile(response, '订单统计数据')
+    exportDialogVisible.value = false
+    ElMessage.success('导出成功')
+  } catch (error) {
+    console.error('导出失败:', error)
+    ElMessage.error('导出失败')
+  } finally {
+    exportLoading.value = false
+  }
+}
+
+const exportStationsData = async () => {
+  exportLoading.value = true
+  try {
+    const response = await exportStations()
+    downloadFile(response, '站点统计数据')
+    ElMessage.success('导出成功')
+  } catch (error) {
+    console.error('导出失败:', error)
+    ElMessage.error('导出失败')
+  } finally {
+    exportLoading.value = false
+  }
+}
+
+const exportBikesData = async () => {
+  exportLoading.value = true
+  try {
+    const response = await exportBikes()
+    downloadFile(response, '车辆统计数据')
+    ElMessage.success('导出成功')
+  } catch (error) {
+    console.error('导出失败:', error)
+    ElMessage.error('导出失败')
+  } finally {
+    exportLoading.value = false
+  }
+}
+
+const downloadFile = (response, fileName) => {
+  const blob = new Blob([response.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;charset=utf-8' })
+  const downloadUrl = window.URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = downloadUrl
+  link.download = `${fileName}_${new Date().toLocaleDateString()}.xlsx`
+  document.body.appendChild(link)
+  link.click()
+  document.body.removeChild(link)
+  window.URL.revokeObjectURL(downloadUrl)
+}
+
 const loadData = async () => {
   try {
-    const [overviewRes, ridingRes, peakRes, bikeUsageRes, stationRes, userRes] = await Promise.all([
+    const [overviewRes, ridingRes, peakRes, bikeUsageRes, stationRes, userRes, predictionRes] = await Promise.all([
       getOverview(),
       getRidingStats(7),
       getPeakHours(),
       getBikeUsage(10),
       getStationStatus(),
-      getUserStats()
+      getUserStats(),
+      getHeatPrediction()
     ])
     
     if (overviewRes.data.code === 200) {
@@ -291,6 +537,13 @@ const loadData = async () => {
       nextTick(() => initUsageChart(bikeUsageRes.data.data))
     }
     
+    if (predictionRes.data.code === 200) {
+      nextTick(() => {
+        initPredictionChart(predictionRes.data.data)
+        initHourHeatChart(predictionRes.data.data)
+      })
+    }
+    
     if (stationRes.data.code === 200) {
       stationList.value = stationRes.data.data
     }
@@ -309,13 +562,21 @@ onMounted(() => {
   padding: 0;
 }
 
-.stats-card {
-  margin-bottom: 20px;
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
 
-.stats-content {
+.export-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.stats-card {
   display: flex;
   align-items: center;
+  padding: 10px 0;
 }
 
 .stats-icon {

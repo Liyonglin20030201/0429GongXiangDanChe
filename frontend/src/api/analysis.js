@@ -43,3 +43,39 @@ export function getUserStats() {
     method: 'get'
   })
 }
+
+export function getHeatPrediction() {
+  return request({
+    url: '/analysis/heat-prediction',
+    method: 'get'
+  })
+}
+
+export function exportOrders(startDate, endDate) {
+  const params = {}
+  if (startDate) params.startDate = startDate
+  if (endDate) params.endDate = endDate
+  
+  return request({
+    url: '/analysis/export/orders',
+    method: 'get',
+    params,
+    responseType: 'blob'
+  })
+}
+
+export function exportStations() {
+  return request({
+    url: '/analysis/export/stations',
+    method: 'get',
+    responseType: 'blob'
+  })
+}
+
+export function exportBikes() {
+  return request({
+    url: '/analysis/export/bikes',
+    method: 'get',
+    responseType: 'blob'
+  })
+}
